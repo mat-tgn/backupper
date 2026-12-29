@@ -25,7 +25,8 @@ FROM node:18-alpine AS production
 
 # curl/tar: download aggiornamenti; python/make/g++: npm install in-container
 # su-exec: drop privilegi dopo aver sistemato i permessi dei volumi
-RUN apk add --no-cache mysql-client curl tar python3 make g++ su-exec
+# mysql-client: mysqldump; mariadb-connector-c: plugin caching_sha2_password per MySQL 8
+RUN apk add --no-cache mysql-client mariadb-connector-c curl tar python3 make g++ su-exec
 
 RUN addgroup -g 1001 -S nodejs \
   && adduser -S backupper -u 1001

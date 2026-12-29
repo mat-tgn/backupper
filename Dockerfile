@@ -2,7 +2,8 @@
 FROM node:18-alpine
 
 # Installa mysqldump
-RUN apk add --no-cache mysql-client
+# mysql-client: mysqldump; mariadb-connector-c: plugin caching_sha2_password per MySQL 8
+RUN apk add --no-cache mysql-client mariadb-connector-c
 
 # Imposta la directory di lavoro
 WORKDIR /app
