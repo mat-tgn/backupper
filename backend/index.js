@@ -140,6 +140,21 @@ function normalizeRetentionMode(value) {
   return value === 'count' ? 'count' : 'days';
 }
 
+// MySQL 8 usa caching_sha2_password: senza TLS il client deve poter recuperare la chiave RSA.
+function buildMysqlConfig({ host, port, user, password, database } = {}) {
+  const config = {
+    host,
+    port: parseInt(port, 10) || 3306,
+    user,
+    password,
+    allowPublicKeyRetrieval: true
+  };
+  if (database) {
+    config.database = database;
+  }
+  return config;
+}
+
 function getRetentionPolicy(job) {
   if (!job) {
     return { mode: 'days', value: 0 };
@@ -657,13 +672,9 @@ app.post('/api/test-connection', async (req, res) => {
   try {
     const { host, port, user, password, database } = req.body;
     
-    const connection = await mysql.createConnection({
-      host,
-      port: parseInt(port) || 3306,
-      user,
-      password,
-      database
-    });
+    const connection = await mysql.createConnection(
+      buildMysqlConfig({ host, port, user, password, database })
+    );
     
     await connection.ping();
     await connection.end();
@@ -679,12 +690,9 @@ app.post('/api/discover-databases', async (req, res) => {
   try {
     const { host, port, user, password } = req.body;
     
-    const connection = await mysql.createConnection({
-      host,
-      port: parseInt(port) || 3306,
-      user,
-      password
-    });
+    const connection = await mysql.createConnection(
+      buildMysqlConfig({ host, port, user, password })
+    );
     
     const [rows] = await connection.execute('SHOW DATABASES');
     await connection.end();
@@ -853,13 +861,15 @@ app.post('/api/backup', async (req, res) => {
     });
 
     // Verifica connettività prima del dump
-    const mysqlConnection = await mysql.createConnection({
-      host: connection.host,
-      port: parseInt(connection.port) || 3306,
-      user: connection.user,
-      password: connection.password,
-      database
-    });
+    const mysqlConnection = await mysql.createConnection(
+      buildMysqlConfig({
+        host: connection.host,
+        port: connection.port,
+        user: connection.user,
+        password: connection.password,
+        database
+      })
+    );
     await mysqlConnection.ping();
     await mysqlConnection.end();
 
