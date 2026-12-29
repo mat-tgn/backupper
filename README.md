@@ -33,11 +33,15 @@ Un'applicazione web moderna per gestire backup di database MySQL con interfaccia
    ```
 
 3. **Accedi all'applicazione**:
-   - Frontend: http://localhost:3000
-   - Backend API: http://localhost:3001
-   - phpMyAdmin: http://localhost:8080
+   - App: http://localhost:3001
 
 4. **Imposta la password** al primo accesso (schermata di setup), oppure definisci `APP_PASSWORD` in `docker-compose.yml` prima del primo avvio.
+
+### Con Portainer (stack da Git)
+
+1. In Portainer crea uno **Stack** da repository Git, usando `docker-compose.yml`.
+2. Dopo il deploy, ricostruisci l'immagine se hai aggiornato il codice (`Pull and redeploy` / rebuild).
+3. All'avvio il container sistema da solo i permessi di `backend/data`, `backend/backups` e `logs`: su Portainer quelle cartelle nascono spesso di proprietà di `root`, mentre l'app scrive come utente `backupper` (UID 1001).
 
 ### Protezione con password
 
@@ -193,6 +197,12 @@ npm run docker:down      # Ferma container
    ```bash
    docker-compose logs backupper
    ```
+
+3. Se vedi `EACCES: permission denied` su `settings.json` o `backupper.log`, i volumi host non sono scrivibili dall'utente del container. Ricostruisci lo stack con l'immagine aggiornata (l'entrypoint corregge i permessi all'avvio). In emergenza, sul server:
+   ```bash
+   sudo chown -R 1001:1001 backend/data backend/backups logs
+   ```
+   poi riavvia il container.
 
 ### Problemi di Backup
 

@@ -24,7 +24,8 @@ COPY backend ./backend
 FROM node:18-alpine AS production
 
 # curl/tar: download aggiornamenti; python/make/g++: npm install in-container
-RUN apk add --no-cache mysql-client curl tar python3 make g++
+# su-exec: drop privilegi dopo aver sistemato i permessi dei volumi
+RUN apk add --no-cache mysql-client curl tar python3 make g++ su-exec
 
 RUN addgroup -g 1001 -S nodejs \
   && adduser -S backupper -u 1001
@@ -33,15 +34,17 @@ WORKDIR /app
 
 COPY --from=builder --chown=backupper:nodejs /app/backend ./backend
 COPY --from=builder --chown=backupper:nodejs /app/frontend/build ./frontend/build
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
 RUN mkdir -p /app/backend/backups /app/backend/data /app/logs /app/frontend \
-  && chown -R backupper:nodejs /app
-
-USER backupper
+  && chown -R backupper:nodejs /app \
+  && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 ENV NODE_ENV=production
 ENV PORT=3001
 
 EXPOSE 3001
 
+# Avvio come root: l'entrypoint sistema i volumi e poi passa all'utente backupper
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["node", "backend/index.js"]
