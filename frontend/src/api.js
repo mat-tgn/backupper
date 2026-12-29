@@ -1,6 +1,8 @@
 import axios from 'axios';
+import { getBasePath } from './basePath';
 
 axios.defaults.withCredentials = true;
+axios.defaults.baseURL = getBasePath();
 
 let onUnauthorized = null;
 

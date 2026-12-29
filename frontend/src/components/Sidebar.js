@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import axios from '../api';
+import { withBasePath } from '../basePath';
 import toast from 'react-hot-toast';
 import {
   Home,
@@ -56,7 +57,7 @@ const Sidebar = ({ open, onClose, onLogout }) => {
       <div className="flex items-center justify-between px-5 py-6">
         <div className="flex min-w-0 items-center gap-3">
           <img
-            src="/logo.svg"
+            src={withBasePath('/logo.svg')}
             alt="Backupper"
             className="h-8 w-auto max-w-[140px]"
             onError={(e) => {

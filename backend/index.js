@@ -20,6 +20,67 @@ const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 giorni
 const MIN_PASSWORD_LENGTH = 8;
 const BCRYPT_ROUNDS = 12;
 
+const APP_ROUTE_SEGMENTS = new Set([
+  'api',
+  'static',
+  'favicon.ico',
+  'logo.svg',
+  'asset-manifest.json',
+  'manifest.json',
+  'robots.txt',
+  'connections',
+  'scheduled-backups',
+  'backup-files',
+  'security'
+]);
+
+function normalizeBasePath(value) {
+  if (!value || typeof value !== 'string') {
+    return '';
+  }
+  let base = value.trim();
+  if (!base || base === '/') {
+    return '';
+  }
+  if (!base.startsWith('/')) {
+    base = `/${base}`;
+  }
+  return base.replace(/\/+$/, '');
+}
+
+const CONFIGURED_BASE_PATH = normalizeBasePath(process.env.BASE_PATH || '');
+
+function detectBasePath(req) {
+  if (CONFIGURED_BASE_PATH) {
+    return CONFIGURED_BASE_PATH;
+  }
+
+  const forwarded = normalizeBasePath(req.headers['x-forwarded-prefix']);
+  if (forwarded) {
+    return forwarded;
+  }
+
+  const pathname = String(req.originalUrl || req.url || '/').split('?')[0];
+  const first = pathname.split('/').filter(Boolean)[0];
+  if (!first || APP_ROUTE_SEGMENTS.has(first) || first.includes('.')) {
+    return '';
+  }
+  return `/${first}`;
+}
+
+// Supporta il reverse proxy su sottopercorso, es. /backupper/
+app.use((req, res, next) => {
+  const base = detectBasePath(req);
+  req.backupperBase = base;
+  if (base) {
+    const url = req.url || '/';
+    if (url === base || url.startsWith(`${base}/`) || url.startsWith(`${base}?`)) {
+      req.url = url.slice(base.length) || '/';
+    }
+  }
+  next();
+});
+
 // Middleware
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
@@ -284,24 +345,24 @@ function isAuthenticated(req) {
   return verifySessionToken(req.cookies?.[SESSION_COOKIE]);
 }
 
-function cookieOptions(extra = {}) {
+function cookieOptions(req, extra = {}) {
   return {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.COOKIE_SECURE === 'true',
-    path: '/',
+    path: req.backupperBase || '/',
     ...extra
   };
 }
 
-function setSessionCookie(res, token) {
-  res.cookie(SESSION_COOKIE, token, cookieOptions({
+function setSessionCookie(req, res, token) {
+  res.cookie(SESSION_COOKIE, token, cookieOptions(req, {
     maxAge: SESSION_MAX_AGE_MS
   }));
 }
 
-function clearSessionCookie(res) {
-  res.clearCookie(SESSION_COOKIE, cookieOptions());
+function clearSessionCookie(req, res) {
+  res.clearCookie(SESSION_COOKIE, cookieOptions(req));
 }
 
 function validatePasswordStrength(password) {
@@ -494,7 +555,7 @@ app.post('/api/auth/setup', (req, res) => {
 
     settings.passwordHash = hashPassword(password);
     saveSettings();
-    setSessionCookie(res, createSessionToken());
+    setSessionCookie(req, res, createSessionToken());
     log('INFO', 'Password impostata al primo avvio');
 
     res.json({ success: true, authenticated: true });
@@ -527,7 +588,7 @@ app.post('/api/auth/login', (req, res) => {
       });
     }
 
-    setSessionCookie(res, createSessionToken());
+    setSessionCookie(req, res, createSessionToken());
     res.json({ success: true, authenticated: true });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -535,7 +596,7 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.post('/api/auth/logout', (req, res) => {
-  clearSessionCookie(res);
+  clearSessionCookie(req, res);
   res.json({ success: true });
 });
 
@@ -582,7 +643,7 @@ app.put('/api/auth/password', (req, res) => {
 
     settings.passwordHash = hashPassword(newPassword);
     saveSettings();
-    setSessionCookie(res, createSessionToken());
+    setSessionCookie(req, res, createSessionToken());
     log('INFO', 'Password aggiornata');
 
     res.json({ success: true, message: 'Password aggiornata' });
@@ -1147,10 +1208,24 @@ function scheduleBackup(scheduledBackup) {
 const frontendBuildDir = path.join(__dirname, '../frontend/build');
 const frontendIndex = path.join(frontendBuildDir, 'index.html');
 
+function renderFrontendIndex(basePath) {
+  let html = fs.readFileSync(frontendIndex, 'utf8');
+  const base = normalizeBasePath(basePath);
+  const injection = `<script>window.__BACKUPPER_BASE__=${JSON.stringify(base)};</script>`;
+  html = html.replace(/<head>/i, `<head>${injection}`);
+  if (base) {
+    html = html.replace(/(href|src)="\//g, `$1="${base}/`);
+  }
+  return html;
+}
+
 if (fs.existsSync(frontendIndex)) {
-  app.use(express.static(frontendBuildDir));
+  app.use(express.static(frontendBuildDir, { index: false }));
   app.get('*', (req, res) => {
-    res.sendFile(frontendIndex);
+    if (path.extname(req.path)) {
+      return res.status(404).type('text').send('Not found');
+    }
+    res.type('html').send(renderFrontendIndex(req.backupperBase || ''));
   });
 } else {
   app.get('*', (req, res) => {

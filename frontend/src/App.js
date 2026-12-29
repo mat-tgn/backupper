@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { Menu } from 'lucide-react';
 import axios, { setUnauthorizedHandler } from './api';
+import { getBasePath } from './basePath';
 import Sidebar from './components/Sidebar';
 import UpdateBanner from './components/UpdateBanner';
 import Dashboard from './pages/Dashboard';
@@ -101,7 +102,7 @@ function App() {
   }
 
   return (
-    <Router>
+    <Router basename={getBasePath() || undefined}>
       <div className="flex h-screen bg-slate-100">
         <Sidebar
           open={sidebarOpen}

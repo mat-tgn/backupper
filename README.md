@@ -42,6 +42,7 @@ Un'applicazione web moderna per gestire backup di database MySQL con interfaccia
 1. In Portainer crea uno **Stack** da repository Git, usando `docker-compose.yml`.
 2. Dopo il deploy, ricostruisci l'immagine se hai aggiornato il codice (`Pull and redeploy` / rebuild).
 3. All'avvio il container sistema da solo i permessi di `backend/data`, `backend/backups` e `logs`: su Portainer quelle cartelle nascono spesso di proprietà di `root`, mentre l'app scrive come utente `backupper` (UID 1001).
+4. Di default l'app è sulla root (`BASE_PATH` vuoto). Se il reverse proxy inoltra un sottopercorso, l'app lo riconosce dalla richiesta. Imposta `BASE_PATH` solo se il proxy taglia il prefisso.
 
 ### Protezione con password
 
@@ -132,6 +133,7 @@ MYSQL_DATABASE=test_db
 
 - `APP_PASSWORD`: usata **solo al primo avvio** per creare l'hash in `settings.json` se assente.
 - `COOKIE_SECURE=true`: abilita il flag Secure sul cookie di sessione (richiede HTTPS).
+- `BASE_PATH`: vuoto di default (app sulla root). Impostalo solo se il reverse proxy serve l'app sotto un prefisso e inoltra le richieste già senza quel prefisso.
 
 ### Volumi Docker
 
